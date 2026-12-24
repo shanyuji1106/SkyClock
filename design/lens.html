@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>天空时钟 · 雾镜</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{display:grid;place-items:center;background:
+radial-gradient(ellipse 54% 78% at 14% 108%,#4674cd 10%,transparent 89%),
+radial-gradient(ellipse 47% 75% at 85% 88%,#ffb699 5%,transparent 94%),
+radial-gradient(ellipse 74% 74% at 90% 0%,#504580 10%,transparent 91%),
+linear-gradient(152deg,#0e284d 2%,#567ca8 32%,#856792 60%,#df868b 87%,#d67957)}
+body.light{background:linear-gradient(166deg,#357bc4,#b5e5f2)}body.dark{background:linear-gradient(138deg,#040b15,#384661)}
+svg{width:100vw;max-height:100vh}
+</style>
+<svg viewBox="-715 -228 1430 456" role="img" aria-label="镜面玻璃数字表盘"></svg>
+<script>
+const svg=document.querySelector("svg"),q=new URLSearchParams(location.search)
+const v=q.get("time")||"10:28"
+document.body.className=q.get('mode')||''
+const path="../app/src/main/res/drawable-nodpi/lens_"
+for(let i=0;i<5;i++){
+ if(i===2){for(let y of [-68,68])svg.innerHTML+='<image x="-48" y="'+(y-48)+'" width="96" height="96" href="'+path+'dot.png"/>';continue}
+ const x=[-526,-218,0,218,526][i]
+ svg.innerHTML+='<image x="'+(x-168)+'" y="-228" width="336" height="456" href="'+path+v[i]+'.png"/>'
+}
+</script></html>

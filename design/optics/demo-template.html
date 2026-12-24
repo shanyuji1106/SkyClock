@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>雾镜 · 天空时钟</title>
+<style>
+:root{color-scheme:dark;font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:#12203a;color:#fff}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;height:100dvh;overflow:hidden;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+button{font:inherit;border:none;color:inherit;cursor:pointer;background:none;white-space:nowrap}
+button:focus-visible,canvas:focus-visible{outline:2px solid white;outline-offset:3px}
+header,footer{position:absolute;left:0;right:0;pointer-events:none}
+header{top:0;padding:calc(25px + env(safe-area-inset-top)) 4vw;display:flex;align-items:center;justify-content:space-between}
+header div{display:flex;align-items:center;gap:11px;letter-spacing:.05em}
+strong{font-size:21px;font-weight:510;letter-spacing:.12em}
+span{font-size:13px;opacity:.72}
+nav,#reset{background:#1a223749;border:1px solid #ffffff45;box-shadow:0 5px 15px #0002,inset 0 1px 1px #ffffff22;-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);border-radius:55px;pointer-events:auto}
+#reset{display:flex;align-items:center;justify-content:center;width:41px;height:41px}
+#reset:hover{background:#ffffff42}
+footer{bottom:0;display:grid;justify-items:center;gap:13px;padding:90px 8px calc(23px + env(safe-area-inset-bottom));background:linear-gradient(#06132700,#071126ad)}
+nav{display:flex;padding:4px}
+nav button{padding:10px 19px;border-radius:50px;transition:background .18s;color:#ffffffdf;min-width:132px}
+nav button:hover{background:#fff2}
+nav button[aria-pressed=true]{background:linear-gradient(173deg,#fffffff2,#e3edffdc);color:#19263a;font-weight:500;box-shadow:0 1px 5px #10193333}
+p{margin:0;font-size:13px;opacity:.83;letter-spacing:.025em;text-align:center;text-shadow:0 1px 3px #172b46}
+#fail{position:absolute;inset:40% 6% auto;text-align:center}
+@media(max-height:570px){header{padding:11px 3%}footer{padding:20px 5px 9px;gap:6px}nav button{padding:6px 12px;font-size:13px}p{font-size:11px}#reset{width:34px;height:34px}}
+@media(max-width:610px){header{padding-left:6%;padding-right:6%}p{font-size:11px}nav button{padding:9px 12px;min-width:120px;font-size:14px}}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="液态玻璃数字 10 点 28 分。移动鼠标、拖动或用方向键改变视角"></canvas>
+<header>
+<div><strong>雾镜</strong><span>光学预览</span></div>
+<button id="reset" title="视角回正" aria-label="视角回正"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v5h5M4 9a8.4 8.4 0 1 1 .6 7"/><circle cx="12" cy="12" r="1.5"/></svg></button>
+</header>
+<footer>
+<nav aria-label="光学效果">
+<button aria-pressed="true">曲面反光</button><button aria-pressed="false">自有场景折射</button>
+</nav>
+<p>移动鼠标或拖动改变视角　·　此预览使用自绘海景</p>
+</footer>
+<div id="fail" hidden>无法启动 3D 预览，请在启用 WebGL 2 的浏览器中打开。</div>
+<script>
+'use strict';
+const canvas=document.querySelector('canvas');
+function start(){
+const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,preserveDrawingBuffer:false});
+if(!gl)throw Error('WebGL 2');
+function program(v,f){
+  const p=gl.createProgram();
+  for(const [src,type] of [[v,gl.VERTEX_SHADER],[f,gl.FRAGMENT_SHADER]]){
+    const s=gl.createShader(type);
+    gl.shaderSource(s,'#version 300 es\nprecision highp float;\n'+src);
+    gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+    gl.attachShader(p,s);gl.deleteShader(s);
+  }
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+  return p;
+}
+const quad=`
+out vec2 uv;
+void main(){
+  uv=vec2((gl_VertexID<<1)&2, gl_VertexID&2);
+  gl_Position=vec4(uv*2.-1.,0.,1.);
+}`;
+// Build a panoramic dusk landscape once. The two optical paths use exactly the same texture.
+const sky=program(quad,`
+in vec2 uv;
+out vec4 frag;
+float hash(vec2 q){
+  vec3 p=fract(q.xyx*vec3(.1031,.1030,.0973));
+  p+=dot(p,p.yzx+33.33);
+  return fract((p.x+p.y)*p.z);
+}
+float noise(vec2 p){
+  vec2 i=floor(p), f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+}
+float fbm(vec2 p){
+  float a=.5,n=0.;
+  for(int i=0;i<6;i++){n+=a*noise(p);p=p*2.04+vec2(13.2,-9.5);a*=.5;}
+  return n;
+}
+float bell(float x){return exp(-x*x);}
+vec3 landscape(vec2 p){
+  vec2 s=p-vec2(.372,.005);
+  vec3 c=mix(vec3(1.,.584,.435),vec3(.405,.419,.68),smoothstep(-.11,.30,p.y));
+  c=mix(c,vec3(.067,.159,.34),smoothstep(.12,.66,p.y));
+  c=mix(c,vec3(.32,.47,.68),.53*(1.-smoothstep(-.75,.58,p.x))*bell((p.y-.09)*5.));
+  float cloud=fbm(p*vec2(3.,19.)+vec2(2.,3.)+vec2(0.,.5*noise(p*4.)));
+  c=mix(c,vec3(1.,.746,.69),.47*smoothstep(.44,.76,cloud)*bell((p.y-.15)*7.));
+  c+=vec3(.53,.325,.149)*exp(-length(s*vec2(1.8,3.2))*2.4);
+  c+=vec3(.15,.21,.19)*exp(-length(s)*16.);
+  c=mix(c,vec3(1.,.991,.861),1.-smoothstep(.023,.0245,length(s)));
+  c+=vec3(.095,.15,.097)*exp(-length(s)*26.);
+  float y=p.y+.067;
+  if(y<.24) {
+    float ridge=fbm(vec2(p.x*4.3,2.75));
+    float farLine=.011+.107*ridge+.077*bell((p.x+.56)*3.9)-.05*bell(s.x*6.);
+    c=mix(c,mix(vec3(.51,.449,.631),vec3(.994,.651,.551),bell(s.x*3.2)),.76*(1.-smoothstep(farLine-.001,farLine+.001,y)));
+    float nearLine=.016+.108*(fbm(vec2(p.x*5.4,6.))-.44)+.07*bell((p.x+.37)*6.)+.086*bell((p.x-.73)*5.)-.026*bell(s.x*5.);
+    c=mix(c,mix(vec3(.195,.238,.427),vec3(.855,.486,.501),bell(s.x*3.4)),.84*(1.-smoothstep(nearLine-.001,nearLine+.001,y)));
+  }
+  if(y<0.){
+    float d=-y;
+    vec2 w=vec2(p.x/(d+.065)*1.4,log(d+.045)*37.);
+    float rip=fbm(w);
+    float small=noise(w*vec2(3.,2.8));
+    float shimmer=(rip-.52)*.5+(small-.55)*.16;
+    float glow=bell(s.x/(.25+d*.45));
+    c=mix(vec3(.49,.505,.698),vec3(.06,.148,.29),smoothstep(-.04,.41,d));
+    c+=vec3(.39,.116,.024)*glow*exp(-d*5.);
+    c+=vec3(.31,.2,.034)*exp(-d*15.);
+    c+=vec3(.69,.61,.63)*shimmer*exp(-d*4.);
+    float lum=bell((s.x+shimmer*.55)/(.022+d*.26))*exp(-d*4.5);
+    c+=vec3(1.25,.99,.51)*lum*(.25+smoothstep(-.01,.093,shimmer));
+    c+=vec3(.4,.26,.18)*bell(y*810.);
+  }
+  return c;
+}
+void main(){
+  vec2 p=(uv-.5)*vec2(2.4,1.6);
+  frag=vec4(landscape(p)+(hash(gl_FragCoord.xy)-.5)*.009,1.);
+}`);
+const backdrop=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,backdrop);
+const w=Math.min(3072,gl.getParameter(gl.MAX_TEXTURE_SIZE)),h=Math.round(w*2/3);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE);
+const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,backdrop,0);
+if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Framebuffer');
+gl.viewport(0,0,w,h);gl.useProgram(sky);gl.drawArrays(gl.TRIANGLES,0,3);
+gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(fb);gl.generateMipmap(gl.TEXTURE_2D);gl.deleteProgram(sky);
+const common=`
+uniform vec2 extent;
+uniform vec3 eye;
+uniform sampler2D scene;
+out vec4 frag;
+vec2 sceneUV(vec2 uv){return .5+((2.*uv-1.)*extent-eye.xy*.164)/vec2(2.4,1.6);}
+vec3 vignette(vec2 uv,vec3 c){
+  vec2 d=uv-.5;
+  return c*(1.-.33*dot(d,d)-.15*smoothstep(.28,.5,abs(d.y)));
+}`;
+const bg=program(quad,common+`
+in vec2 uv;
+void main(){frag=vec4(vignette(uv,texture(scene,sceneUV(uv)).rgb),1.);}`);
+const basis=`
+mat3 axes(vec3 e){
+  vec3 z=normalize(e),x=normalize(cross(vec3(0,1,0),z));
+  return mat3(x,cross(z,x),z);
+}`;
+const glass=program(basis+`
+layout(location=0) in vec3 pos;
+layout(location=1) in vec3 normal;
+uniform vec3 eye;
+uniform vec2 extent;
+uniform float slot;
+out vec3 P,N;
+void main(){
+ P=pos+vec3(slot,0.,0.);
+ N=normal;
+ vec3 q=transpose(axes(eye))*P;
+ gl_Position=vec4(q.xy/extent,-q.z,1.-q.z/length(eye));
+}`,common+basis+`
+uniform float bending;
+uniform vec2 resolution;
+in vec3 P,N;
+float band(float t,float width){
+ float footprint=min(fwidth(t)*.42,.17);
+ float a=width*width+footprint*footprint;
+ return (width*inversesqrt(a))*exp(-t*t/a);
+}
+vec3 reflected(vec3 r){
+ float a=r.y-.25*r.x;
+ vec3 c=mix(vec3(.024,.042,.085),vec3(.66,.83,1.),smoothstep(-.41,.48,a));
+ c+=vec3(.87,.37,.28)*band(a+.23,.102);
+ c+=vec3(1.42,1.48,1.7)*band(a-.68,.104);
+ c+=vec3(4.,4.6,5.3)*band(a-.744,.021);
+ c+=vec3(2.,1.5,1.2)*band(a+.68,.066);
+ c+=vec3(5.,4.,3.5)*band(r.x+.39*r.y-.748,.037)*smoothstep(-.58,.19,r.z);
+ c+=vec3(3.9,4.4,5.)*band(r.x+.3*r.y+.8,.052)*smoothstep(-.72,.55,r.z);
+ c+=vec3(12.,10.,8.)*pow(max(0.,dot(r,normalize(vec3(-.38,.71,.59)))),110.);
+ return c;
+}
+void main(){
+ vec2 uv=gl_FragCoord.xy/resolution;
+ vec3 v=normalize(eye-P),n=normalize(N);
+ if(dot(n,v)<0.)n=-n;
+ float NoV=clamp(dot(n,v),0.,1.),edge=1.-NoV;
+ vec3 r=reflect(-v,n),t=refract(-v,n,1./1.48);
+ vec2 at=sceneUV(uv);
+ // The nearby virtual backdrop is displaced only in the refracting variant.
+ vec2 shift=(transpose(axes(eye))*(t+v)).xy*vec2(.056,.084)*bending;
+ float blur=(1.55+edge*1.6)*bending;
+ vec3 light=textureLod(scene,at+shift,blur).rgb;
+ if(bending>.0){
+  light.r=textureLod(scene,at+shift*1.016,blur).r;
+  light.b=textureLod(scene,at+shift*.984,blur).b;
+ }
+ vec3 env=reflected(r);
+ float fresnel=.058+.942*pow(edge,5.);
+ vec3 dye=vec3(.77,.89,1.);
+ vec3 body=mix(light*vec3(.93,.969,1.),dye,.16+.12*NoV);
+ body*=1.-.32*band(NoV-.52,.21);
+ vec3 c=body*body*(1.-fresnel)+env*(fresnel+.12*edge);
+ c+=vec3(.71,.906,1.)*band(NoV-.24,.085)*.57;
+ c+=vec3(.35,.45,.61)*band(NoV-.80,.04)*.18;
+ c=sqrt(max(vec3(0.),c));
+ frag=vec4(vignette(uv,c),1.);
+}`);
+const binary=atob('__MESH_DATA__');
+const bytes=new Uint8Array(binary.length);
+for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+const data=new DataView(bytes.buffer);
+let off=0;
+function int(){off+=4;return data.getInt32(off-4)}
+function floats(n){const a=new Float32Array(n);for(let i=0;i<n;i++,off+=4)a[i]=data.getFloat32(off);return a}
+const meshes=Array.from({length:5},()=>{
+  const n=int(),count=int(),vao=gl.createVertexArray();gl.bindVertexArray(vao);
+  for(let i=0;i<2;i++){
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER,floats(3*n),gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,0,0);
+  }
+  const indices=new Uint32Array(count);for(let i=0;i<count;i++)indices[i]=int();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
+  gl.bindVertexArray(null);return {vao,count};
+});
+const slots=[-.526,-.218,0,.218,.526];
+let X=0,Y=0,x=0,y=0,raf=0,last=0,bend=0;
+function frame(now){
+  raf=0;
+  const dt=last?Math.min(48,now-last):16;last=now;
+  const k=1-Math.exp(-dt/68);
+  x+=(X-x)*k;y+=(Y-y)*k;
+  const W=canvas.width,H=canvas.height;
+  const scale=Math.max(.843/W,(H < .45*W ? .425 : .386)/H);
+  gl.viewport(0,0,W,H);gl.clear(gl.DEPTH_BUFFER_BIT);
+  for(const p of [bg,glass]){
+    gl.useProgram(p);
+    gl.uniform2f(gl.getUniformLocation(p,'extent'),W*scale,H*scale);
+    gl.uniform3f(gl.getUniformLocation(p,'eye'),x*.54,y*.33,1.48);
+    if(p===bg){gl.disable(gl.DEPTH_TEST);gl.drawArrays(gl.TRIANGLES,0,3);continue}
+    gl.enable(gl.DEPTH_TEST);
+    gl.uniform2f(gl.getUniformLocation(p,'resolution'),W,H);
+    gl.uniform1f(gl.getUniformLocation(p,'bending'),bend);
+    meshes.forEach((m,i)=>{
+      gl.bindVertexArray(m.vao);
+      gl.uniform1f(gl.getUniformLocation(p,'slot'),slots[i]);gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
+    });
+    gl.bindVertexArray(null);
+  }
+  if(Math.abs(X-x)+Math.abs(Y-y)>.0002)request();
+}
+function request(){if(!raf)raf=requestAnimationFrame(frame)}
+function resize(){
+  const d=Math.min(devicePixelRatio,2,3200/Math.max(canvas.clientWidth,canvas.clientHeight));
+  canvas.width=Math.round(canvas.clientWidth*d);canvas.height=Math.round(canvas.clientHeight*d);request();
+}
+const clamp=v=>Math.max(-1,Math.min(v,1));
+function move(a,b){X=clamp(a);Y=clamp(b);request()}
+let drag=null;
+canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY,X,Y];canvas.setPointerCapture(e.pointerId)};
+canvas.onlostpointercapture=()=>{drag=null};
+canvas.onpointermove=e=>{
+ if(drag)move(drag[2]+(e.clientX-drag[0])*2.6/canvas.clientWidth,drag[3]-(e.clientY-drag[1])*2.6/canvas.clientHeight);
+ else if(e.pointerType==='mouse')move(2*e.clientX/canvas.clientWidth-1,1-2*e.clientY/canvas.clientHeight);
+};
+const buttons=[...document.querySelectorAll('nav button')];
+buttons.forEach((button,i)=>button.onclick=()=>{bend=i;buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));request()});
+document.querySelector('#reset').onclick=()=>move(0,0);
+canvas.onkeydown=e=>{
+ const dir={ArrowLeft:[-.15,0],ArrowRight:[.15,0],ArrowDown:[0,-.15],ArrowUp:[0,.15]}[e.key];
+ if(dir){e.preventDefault();move(X+dir[0],Y+dir[1])}
+ if(e.key==='Home')move(0,0);
+};
+window.addEventListener('resize',resize);resize();
+}
+try{start()}catch(e){document.getElementById('fail').hidden=false;console.error(e)}
+</script>
+</body>
+</html>

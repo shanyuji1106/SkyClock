@@ -1,0 +1,46 @@
+app:
+  id: "7722788370526781475"
+  name: 天空时钟
+  slogan: 把时间挂在视野上方，抬眼看一朵云慢慢写出下一分钟。
+  description: |-
+    在共享空间里读书、写字或看一场展览时，把天空时钟放在屏幕上方，抬眼就能看时间。透明的表盘让原来的房间和风景留在数字之间。想把它放远一些，可以把数字放大到巨幕尺寸。想安静工作一会儿，切换到番茄钟，原来的数字就会变成倒计时。
+
+    **四种表盘**
+    - 云朵的笔画和冒号保持清晰，边缘的云丝缓缓飘动。每到下一分钟，只有变化的数字会散开，再聚成新的形状。
+    - 雾镜的高光随视角移动。冰川呈现浅蓝的磨砂质感，暮金则带有温暖的金属光泽。
+
+    **一段专注，一段休息**
+    开始 25 分钟专注，随时暂停、继续或重置。计时结束后，点「开始休息」进入 5 分钟倒计时。切回时间也能保留计时进度。结束时在番茄钟界面提示，不播放声音。
+
+    **摆放与操作**
+    拖动系统窗口控制条，把时钟放在舒适的高度。点数字唤出功能栏，选择表盘和大小。主栏闲置十秒后自动收起，视野里只留下读数。
+  tags:
+    - vibelab_server_vibe_app_tag_utility
+  category: application
+  icon: assets/icon.jpg
+  landscape: assets/landscape.png
+  detail_images:
+    - assets/detail-1.png
+    - assets/detail-2.png
+    - assets/detail-3.png
+    - assets/detail-4.png
+    - assets/detail-5.png
+  videos:
+    - file: assets/demo.mp4
+      cover: assets/demo-cover.png
+version:
+  name: V1.0.0
+  notes: |-
+    - 提供云朵、雾镜、冰川和暮金四款表盘，支持四档大小与等比缩放。
+    - 加入 25 分钟专注和 5 分钟休息，支持暂停、继续与重置。
+    - 云丝在数字边缘慢慢飘动，换字时复用同一时刻的网格。
+    - 优化休眠后的倒计时恢复，减少系统校时对专注时长的影响。
+build:
+  repo_url: https://github.com/shanyuji1106/SkyClock
+  repo_visibility: public
+  tech_stack: android_spatial
+  ai_tool: Codex CLI
+  ai_model: GPT-6
+  features:
+    - none
+  teammates: []
